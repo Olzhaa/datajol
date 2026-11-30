@@ -249,6 +249,13 @@
       this.save(p);
       return newBadges;
     },
+    // A lesson whose tasks were all solved elsewhere (the Problems page) is finished too.
+    // Returns the new badges when it marked the lesson, else null.
+    lessonSolved(lesson, moduleId) {
+      const p = this.progress(), exs = (lesson && lesson.exercises) || [];
+      if (!lesson || lesson.gate || !exs.length || p.lessons[lesson.id] || !exs.every((_, i) => p.done[lesson.id + '#' + i])) return null;
+      return this.markLesson(lesson.id, moduleId);
+    },
     // Gives one badge by id (combo, exam). Returns the badge if it is new, else null.
     give(id) { const p = this.progress(); if (p.badges[id]) return null; p.badges[id] = today(); this.save(p); return BADGES.find(b => b.id === id) || null; },
     // Today's three quests. When all are done the chest opens once a day for CHEST_XP (stored in p.done, so devices merge it).
@@ -270,7 +277,7 @@
       p.xpLog = (p.xpLog || []).concat([{ d: today(), xp: CHEST_XP, id }]).slice(-300);
       const newBadges = [], give = b => { if (!p.badges[b]) { p.badges[b] = today(); newBadges.push(BADGES.find(x => x.id === b)); } };
       give('chest-1');
-      if (Object.keys(p.done).filter(k => !isTask(k)).length >= 7) give('chest-7');
+      if (Object.keys(p.done).filter(k => k.startsWith('chest:')).length >= 7) give('chest-7');
       this.save(p);
       return { xp: CHEST_XP, newBadges, levelUp: this.level(p.xp).level > before ? this.level(p.xp).level : null };
     },

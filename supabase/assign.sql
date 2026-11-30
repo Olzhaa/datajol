@@ -198,6 +198,26 @@ begin
         ok = s.ok or excluded.ok;
 end $$;
 
+-- Keeps code the learner has typed but not submitted (the exam page calls this every 15 s and when time runs out),
+-- so it is not lost on a reload and the teacher sees it. A draft is not a try (tries = 0) and never changes ok;
+-- code that already passed is kept.
+create or replace function public.save_draft(aid uuid, ex text, src text)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare a assignments; t attempts; dl timestamptz;
+begin
+  select * into t from attempts where assignment_id = aid and user_id = auth.uid();
+  if t.assignment_id is null then raise exception 'not started'; end if;
+  select * into a from assignments where id = aid;
+  dl := attempt_deadline(a, t.started_at);
+  if t.finished_at is not null or (dl is not null and now() > dl + interval '30 seconds') then raise exception 'time is up'; end if;
+  if not ex = any(t.tasks) then raise exception 'not your task'; end if;
+  insert into answers as s (assignment_id, user_id, ex_id, ok, code, tries)
+  values (aid, auth.uid(), ex, false, left(src, 20000), 0)
+  on conflict (assignment_id, user_id, ex_id) do update
+    set code = case when s.ok then s.code else excluded.code end;
+end $$;
+
 create or replace function public.log_event(aid uuid, ekind text, ems integer default null)
 returns void
 language plpgsql security definer set search_path = public as $$
@@ -218,7 +238,7 @@ declare f text;
 begin
   foreach f in array array['create_assignment(uuid,text,text,text[],integer,integer,timestamptz,timestamptz)', 'delete_assignment(uuid)',
     'reset_attempt(uuid,uuid)', 'class_assignments(uuid)', 'assignment_report(uuid)', 'assignment_events(uuid,timestamptz)',
-    'my_assignments()', 'start_attempt(uuid)', 'submit_answer(uuid,text,boolean,text)', 'log_event(uuid,text,integer)', 'finish_attempt(uuid)'] loop
+    'my_assignments()', 'start_attempt(uuid)', 'submit_answer(uuid,text,boolean,text)', 'save_draft(uuid,text,text)', 'log_event(uuid,text,integer)', 'finish_attempt(uuid)'] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

@@ -900,5 +900,16 @@ DJ.I18N_UI = {
   "Өткен тақырыптардан кездейсоқ есептер түседі. Кеңес пен шешім көрсетілмейді, таймер жүреді. Нәтиже тек өзіңізге көрінеді.": ["Случайные задачи по пройденным темам. Подсказок и решений нет, идёт таймер. Результат видите только вы.", "Random problems from the topics you have passed. No hints or solutions, and a timer runs. Only you see the result."],
   "Практика · {} есеп": ["Практика · задач: {}", "Practice · {} problems"],
   "Кездейсоқ есеп": ["Случайная задача", "Random problem"],
-  "Практика сабақтың тапсырмалары орындалғаннан кейін ашылады.": ["Практика откроется, когда будут выполнены задания урока.", "Practice opens once the lesson's tasks are done."]
+  "Практика сабақтың тапсырмалары орындалғаннан кейін ашылады.": ["Практика откроется, когда будут выполнены задания урока.", "Practice opens once the lesson's tasks are done."],
+  // 2026-11 review fixes
+  "Сұрау 8 секундтан артық орындалды. JOIN шартын (ON) немесе рекурсивті CTE-нің тоқтау шартын тексеріңіз.": ["Запрос выполнялся дольше 8 секунд. Проверьте условие JOIN (ON) или условие остановки рекурсивного CTE.", "The query ran for more than 8 seconds. Check the JOIN condition (ON) or the stop condition of the recursive CTE."],
+  "Тексеру ортасы жүктелмеді: интернетті тексеріп, қайта басыңыз. Жауабыңыз қате деп саналған жоқ.": ["Среда проверки не загрузилась: проверьте интернет и нажмите ещё раз. Ответ не засчитан как неверный.", "The checker did not load: check your connection and press again. Your answer was not counted as wrong."],
+  "тапсырылмаған (автосақталған код)": ["не сдано (автосохранённый код)", "not submitted (autosaved code)"],
+  "Нәтижені жақсарту": ["Улучшить результат", "Improve the result"],
+  "Қате кеткен тапсырмалардың XP-сын алу үшін емтиханды қайта тапсыруға болады. Модуль аяқталған күйінде қалады.": ["Чтобы получить XP за задания с ошибками, экзамен можно пересдать. Модуль останется пройденным.", "You can retake the exam to earn the XP of the tasks you missed. The module stays completed."],
+  "Күн есебі": ["Задача дня", "Daily challenge"],
+  "Апталық лига": ["Недельная лига", "Weekly league"],
+  "Шешу": ["Решить", "Solve"],
+  "Бұл сертификат оқушының Tolqyn аккаунтындағы прогреске сүйенеді. Тапсырмалар оқушының браузерінде автоматты тексерілген, бақылаумен өткен емтихан емес.": ["Сертификат основан на прогрессе в аккаунте ученика на Tolqyn. Задания проверялись автоматически в браузере ученика, это не экзамен под наблюдением.", "This certificate is based on the progress in the learner's Tolqyn account. Tasks were checked automatically in the learner's browser; it is not a proctored exam."],
+  "{} / {} оқушы бастады. Күдікті белгілер тек ақпарат: шешімді өзіңіз қабылдайсыз. Жауаптың дұрыстығы оқушының браузерінде тексеріледі, сондықтан маңызды емтиханда «Код» батырмасымен кодтың өзін де қараңыз.": ["{} / {} учеников начали. Подозрительные признаки носят только информационный характер: решение принимаете вы. Правильность ответа проверяется в браузере ученика, поэтому на важном экзамене посмотрите и сам код кнопкой «Код».", "{} / {} students started. Suspicious signs are informational only: the decision is yours. Answers are checked in the learner's browser, so for an important exam also read the code itself with the “Code” button."],
 };

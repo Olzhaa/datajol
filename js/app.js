@@ -309,7 +309,7 @@
     if (DJ.cloud && DJ.cloud.enabled) {
       const C = DJ.cloud, cerr = $('#cloud-err');
       $('#auth-form').hidden = true;
-      if (C.returnError()) { cerr.textContent = C.explain(C.returnError()); history.replaceState(null, '', location.pathname); }
+      const rerr = C.returnError(); if (rerr) { cerr.textContent = C.explain(rerr); history.replaceState(null, '', location.pathname); }
       C.providers().then(pv => { if (pv && !pv.google && $('#g-login')) { $('#g-login').hidden = true; $('#g-login').nextElementSibling.hidden = true; } });
       $('#local-mode').onclick = () => { $('#cloud-form').hidden = true; $('#auth-form').hidden = false; };
       $('#g-login').onclick = async () => { track('login_start', { via: 'google', guest: S.isGuest() }); try { const r = await C.google(); if (r && r.error) cerr.textContent = C.explain(r.error.message); } catch (er) { cerr.textContent = C.explain(er.message); } };
@@ -520,7 +520,7 @@
     const fresh = !!mod.file;
     DJ.loadModule(mod.id).then(() => { if (fresh && DJ.i18n.lang !== 'kk' && route.view === 'module' && route.mod === mod.id) render(); }).catch(() => {}); loadEditor();   // fetch the lessons (and their translation) while the learner reads the module page
     // A module with Python tasks starts the Python runtime now: it is the slowest thing to load.
-    if (DJ.run.py.status === 'idle' && mod.lessons.some(l => (l.exercises || []).some(e => e.type === 'python'))) DJ.run.py.start().catch(() => { DJ.run.py.worker = null; DJ.run.py.status = 'idle'; });
+    if (DJ.run.py.status === 'idle' && mod.lessons.some(l => (l.exercises || []).some(e => e.type === 'python'))) DJ.run.py.start().catch(() => { DJ.run.py.reset(); });
     const p = S.progress(), s = S.moduleState(mod, p);
     $('#app').innerHTML = `
       <div class="crumbs">${(() => { const c = courseOf(mod.id); return c ? `<button data-go="catalog">Курстар</button><span>/</span>${c.mods.length > 1 ? `<button data-go="course" data-course="${c.id}">${esc(c.title)}</button>` : `<span>${esc(c.title)}</span>`}` : `<button data-go="dash">Оқу</button><span>/</span><span>Phase ${mod.phase.n} · ${esc(mod.phase.kz)}</span>`; })()}</div>
@@ -711,9 +711,9 @@
         $('#dq-go').onclick = async () => {
           if (q.type === 'quiz') return record(pick === q.answer);
           if (q.type === 'number') {
-            const v = parseFloat($('#dq-num').value.replace(',', '.').replace(/\s|%|₸/g, ''));
-            if (isNaN(v)) { $('#dq-num').focus(); return; }
-            return record(Math.abs(v - q.answer) <= (q.tol || 0.001) + 1e-9);
+            const vals = DJ.numAnswer($('#dq-num').value);
+            if (!vals.length) { $('#dq-num').focus(); return; }
+            return record(vals.some(v => Math.abs(v - q.answer) <= (q.tol || 0.001) + 1e-9));
           }
           const src = $('#dq-code').value;
           if (!src.trim() || src.trim() === (q.starter || '').trim()) { $('#dq-err').textContent = 'Код жазыңыз немесе «Білмеймін» басыңыз.'; return; }
@@ -722,8 +722,14 @@
           try {
             if (q.type === 'sql') r = await DJ.run.sql.check({ dataset: q.dataset, solution: q.solution }, src);
             else { await DJ.run.py.start(); r = await DJ.run.py.check({ solution: q.solution, check: { tests: q.tests } }, src); }
-          } catch (e) { r = { pass: false }; }
+          } catch (e) { r = { infra: true }; if (q.type !== 'sql') DJ.run.py.reset(); }
           if (gone()) return;
+          // The checker itself did not load (slow or broken connection): that is not a wrong answer. Ask again.
+          if (r && (r.infra || /жүктелмеді/.test(String(r.trace || '')))) {
+            btn.disabled = false; btn.textContent = 'Тексеріп, жалғастыру';
+            $('#dq-err').textContent = 'Тексеру ортасы жүктелмеді: интернетті тексеріп, қайта басыңыз. Жауабыңыз қате деп саналған жоқ.';
+            return;
+          }
           record(!!(r && r.pass));
         };
         window.scrollTo(0, 0);
@@ -800,7 +806,7 @@
           <p class="cert-lead">Tolqyn-дағы <b>${esc(c.level.name)}</b> деңгейіне кіретін барлық модульді аяқтағанын растайды.</p>
           <ul class="cert-mods">${c.mods.map(x => `<li><span>${esc(x.m.code)} ${esc(x.m.title)}</span><span>${esc(x.date)}</span></li>`).join('')}</ul>
           <div class="cert-foot"><span>Берілген күні: <b>${esc(c.date)}</b></span>${verified ? `<span class="chip done">Tolqyn-да тіркелген</span>` : ''}</div>
-          ${verified ? `<p class="note" style="margin:0">Бұл сертификат оқушының Tolqyn аккаунтындағы прогреске сүйенеді.</p>` : ''}
+          ${verified ? `<p class="note" style="margin:0">Бұл сертификат оқушының Tolqyn аккаунтындағы прогреске сүйенеді. Тапсырмалар оқушының браузерінде автоматты тексерілген, бақылаумен өткен емтихан емес.</p>` : ''}
         </article>
         <div class="actions noprint">
           ${link ? `<button class="btn" id="cert-copy">Сілтемені көшіру</button><a class="btn ghost" target="_blank" rel="noopener" href="https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name=${encodeURIComponent('Tolqyn ' + c.level.id + ' ' + c.level.name)}&organizationName=Tolqyn&issueYear=${esc(c.date.slice(0, 4))}&issueMonth=${Number(c.date.slice(5, 7)) || ''}&certUrl=${encodeURIComponent(link)}">LinkedIn профиліне қосу</a>` : ''}
@@ -820,6 +826,7 @@
       return;
     }
     const u = S.profile(), p = S.progress();
+    if (!u) { pendingRoute = route; go('auth'); return; }   // own certificate: sign in first, then come back
     const link = DJ.cloud && DJ.cloud.user ? location.origin + location.pathname + `#cert/${DJ.cloud.user.id}/${route.mod}` : '';
     draw(certData(route.mod, u.name, p.lessons), false, link);
   }
@@ -882,7 +889,14 @@
       a.download = 'tolqyn-data-' + S.today() + '.json';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     };
-    $('#logout').onclick = async () => { if (DJ.cloud && DJ.cloud.user) await DJ.cloud.signOut(); S.logout(); go('auth'); };
+    $('#logout').onclick = async () => {
+      const b = $('#logout'); b.disabled = true;
+      // A cloud account whose progress is safely in the cloud leaves nothing (name, email, progress) in this browser:
+      // it may be a shared computer. If the last save did not go through, the local copy is kept for the next sign-in.
+      const synced = DJ.cloud && DJ.cloud.user ? await DJ.cloud.signOut().catch(() => false) : false;
+      if (synced) S.removeAccount(); else S.logout();
+      go('auth');
+    };
     $('#del-acc').onclick = () => {
       const cloud = DJ.cloud && DJ.cloud.user;
       $('#confirm').innerHTML = `<div class="verdict bad" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${cloud ? 'Аккаунт пен бұлттағы бүкіл прогресс біржола өшеді.' : 'Аккаунт пен осы браузердегі прогресс біржола өшеді.'} Қайтару мүмкін емес.<button class="btn" id="yes-del" style="background:var(--bad)">Иә, жою</button><button class="btn ghost" id="no-del">Жоқ</button></div>`;

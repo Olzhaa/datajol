@@ -90,7 +90,7 @@ for (const lang of ['ru', 'en']) {
   const dir = path.join(root, 'content/i18n', lang);
   if (!fs.existsSync(dir)) continue;
   const pdirL = path.join(dir, 'practice');
-  const files = fs.readdirSync(dir).filter(f => f.endsWith('.js') && f !== 'titles.js').sort()
+  const files = fs.readdirSync(dir).filter(f => f.endsWith('.js') && f !== 'titles.js' && f !== 'diagnostic.js').sort()
     .concat(fs.existsSync(pdirL) ? fs.readdirSync(pdirL).filter(f => f.endsWith('.js')).sort().map(f => 'practice/' + f) : []);
   const out = { modules: {}, lessons: {} }, mods = [], prT = {};
   for (const f of files) {

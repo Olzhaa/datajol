@@ -113,6 +113,13 @@
     const byId = {};
     for (const id in DJ.modules) (DJ.modules[id].lessons || []).forEach(l => { byId[l.id] = l; });
     for (const id in p.modules || {}) if (DJ.modules[id]) Object.assign(DJ.modules[id], p.modules[id]);
+    // Placement test: { mod: { area, items: [{ prompt, options }] } } (content/i18n/<lang>/diagnostic.js).
+    for (const b of (DJ.diagnostic && p.diagnostic ? DJ.diagnostic.blocks : [])) {
+      const t = p.diagnostic[b.mod];
+      if (!t) continue;
+      if (t.area) b.area = t.area;
+      (t.items || []).forEach((e, i) => { const x = b.items[i]; if (x && e && (!e.options || (x.options && e.options.length === x.options.length))) Object.assign(x, e); });
+    }
     for (const id in p.lessons || {}) {
       const l = byId[id], t = p.lessons[id];
       if (!l) continue;
@@ -178,6 +185,7 @@
     const v = window.DJ_VERSION ? '?v=' + window.DJ_VERSION : '';
     // Parser-inserted, so it runs before js/app.js. Course text itself loads with the course (DJ.loadModule).
     document.write(`<script src="content/i18n/${lang}/titles.js${v}"><\/script>`);
+    document.write(`<script src="content/i18n/${lang}/diagnostic.js${v}"><\/script>`);
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }
 })();

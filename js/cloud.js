@@ -6,7 +6,7 @@
   const LIB = 'vendor/supabase.js';   // @supabase/supabase-js 2.117.2 UMD build
   // Read before supabase-js cleans the URL.
   const q = new URLSearchParams((location.hash || '').replace(/^#/, '') + '&' + (location.search || '').replace(/^\?/, ''));
-  const initialError = q.get('error_description') || q.get('error') || '';
+  let initialError = q.get('error_description') || q.get('error') || '';
   const recovery = q.get('type') === 'recovery';   // arrived from a password-reset email
 
   // XP log: entries with an exercise id are kept once per id. Older entries have no id, so the same one seen on
@@ -25,7 +25,7 @@
   }
 
   // Fields a progress reset clears: the side reset more recently wins them outright.
-  const RESET = ['xp', 'done', 'lessons', 'badges', 'xpLog', 'gates', 'rubric', 'hinted', 'noHint', 'diag', 'days', 'streak', 'best', 'lastDay', 'code'];
+  const RESET = ['xp', 'done', 'lessons', 'badges', 'xpLog', 'gates', 'rubric', 'hinted', 'noHint', 'diag', 'days', 'streak', 'best', 'lastDay', 'code', 'selfTests', 'dailyPick'];
 
   // Combines two progress objects so nothing earned on either device is lost.
   function merge(a, b) {
@@ -105,7 +105,8 @@
       } catch (e) { return null; }
     },
     // An error Supabase sent back in the URL after a failed Google or email-link sign-in.
-    returnError() { return initialError; },
+    // Shown once: read it and it is gone, so the sign-in page does not repeat it on every visit.
+    returnError() { const e = initialError; initialError = ''; return e; },
     recovery,
     explain(msg) {
       const m = String(msg || '');
@@ -196,7 +197,7 @@
     schedule(p) { if (!this.user) return; this.queued = p; clearTimeout(this.timer); this.timer = setTimeout(() => this.push(p), 1500); },
     async push(p) {
       if (!this.user) return;
-      clearTimeout(this.timer); this.queued = null; this.failed = null;
+      clearTimeout(this.timer); this.queued = null; this.failed = null; this.pushedOk = false;
       try {
         // Another tab or device may have saved since this tab last looked: merge that in before overwriting it.
         if (Date.now() - this.pulled > 60e3) {
@@ -208,6 +209,7 @@
         // Code drafts stay in this browser: they are the bulk of the row and would push it toward the 300 KB limit.
         const { error } = await this.client.from('progress').upsert({ user_id: this.user.id, name, data: Object.assign({}, p, { code: undefined }), updated_at: new Date().toISOString() });
         if (error) throw error;
+        this.pushedOk = true;
       } catch (e) {
         console.warn('progress push failed', e); this.failed = p;   // retried on reconnect or when the tab is hidden
         // 23514 = a database limit refused the row: retrying cannot help, so tell the learner instead of failing silently.
@@ -231,8 +233,22 @@
       return data;
     },
     // Deletes the signed-in account and its cloud row (supabase/account.sql).
-    async deleteMe() { const r = await (await this.need()).rpc('delete_me'); if (!r.error) await this.signOut(); return r; },
-    async signOut() { clearTimeout(this.timer); this.queued = this.failed = null; if (this.client) await this.client.auth.signOut(); this.user = null; }
+    async deleteMe() { const r = await (await this.need()).rpc('delete_me'); if (!r.error) await this.signOut(true); return r; },
+    // Progress still waiting to be saved (a task solved a second ago) is sent first, for at most 5 s.
+    // Resolves true when the cloud has everything, so the caller may drop this browser's copy.
+    async signOut(skipPush) {
+      clearTimeout(this.timer);
+      let synced = !!skipPush;
+      if (!skipPush && this.user && this.client) {
+        const p = this.queued || this.failed || DJ.store.progress();
+        await Promise.race([this.push(p), new Promise(ok => setTimeout(ok, 5000))]);
+        synced = !this.failed && !this.queued && this.pushedOk;
+      }
+      this.queued = this.failed = null;
+      if (this.client) await this.client.auth.signOut();
+      this.user = null;
+      return synced;
+    }
   };
   // Sends a failed push again, or a pending one before the tab may be closed.
   const retry = () => { const p = cloud.queued || cloud.failed; if (p && cloud.user) cloud.push(p); };

@@ -15,12 +15,14 @@ console.log(`initial scripts: ${srcs.length} files, ${(gz / 1024).toFixed(1)} KB
 let failed = gz > BUDGET_KB * 1024;
 if (failed) console.log('::error::Initial JavaScript is over budget. Load new course content on demand (see content/index.js).');
 
-// 2. axe on the screens a new learner sees, desktop and phone.
+// 2. axe on the screens a new learner sees, desktop and phone, in both themes.
 (async () => {
   const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
   const b = await chromium.launch();
-  for (const [name, opts] of [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', devices['iPhone 13']]]) {
+  for (const theme of ['dark', 'light']) for (const [dev, opts] of [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', devices['iPhone 13']]]) {
+    const name = `${theme}/${dev}`;
     const pg = await (await b.newContext({ ...opts, bypassCSP: true })).newPage();   // axe is injected inline
+    await pg.addInitScript(t => { try { localStorage.setItem('dj.theme', t); } catch (e) {} }, theme);
     await pg.goto(BASE + 'index.html');
     const screens = [['auth', null], ['lesson', () => pg.click('#guest').then(() => pg.waitForSelector('.CodeMirror'))],
       ['dash', '#'], ['catalog', '#catalog'], ['map', '#map'], ['module', '#module/m1-2'], ['profile', '#profile']];

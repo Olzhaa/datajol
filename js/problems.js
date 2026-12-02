@@ -58,7 +58,7 @@
           <select id="pf-course" aria-label="Курс"><option value="">Барлық курстар</option>${courses.map(c => `<option value="${esc(c.id)}" ${f.course === c.id ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select>
           <select id="pf-level" aria-label="Қиындық"><option value="">Кез келген қиындық</option>${Object.entries(LEVELS).map(([k, v]) => `<option value="${k}" ${f.level === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
           <select id="pf-st" aria-label="Күйі"><option value="">Барлығы</option><option value="todo" ${f.st === 'todo' ? 'selected' : ''}>Шешілмеген</option><option value="done" ${f.st === 'done' ? 'selected' : ''}>Шешілген</option></select>
-          <div class="seg" role="group" aria-label="Тіл">${[['', 'Барлығы']].concat(Object.entries(LANG)).map(([k, v]) => `<button data-pl="${k}" aria-pressed="${f.lang === k}">${v}</button>`).join('')}</div>
+          <div class="seg" role="group" aria-label="Тіл">${[['', 'Барлығы']].concat(Object.entries(LANG).filter(([k]) => list.some(r => r.type === k))).map(([k, v]) => `<button data-pl="${k}" aria-pressed="${f.lang === k}">${v}</button>`).join('')}</div>
         </div>
         <div id="p-rows"></div>
       </div>`;
@@ -179,7 +179,7 @@
   async function runtime(ex) {
     const R = DJ.run[ex.type === 'python' ? 'py' : ex.type];
     if (R.status !== 'ready') $('#out').innerHTML = `<p class="muted" style="margin:0">${R.label ? `${R.label} компиляторы жүктелуде${R.size ? ', ' + R.size : ''}…` : 'Python ортасы жүктелуде. Бірінші рет біраз уақыт алады…'}</p>`;
-    await R.start();
+    try { await R.start(); } catch (e) { if (R.reset) R.reset(); throw e; }   // a failed Python load starts again next time
     return R;
   }
   async function doRun() {
@@ -228,6 +228,7 @@
     }
     const res = S.complete(id, ex.xp || P.r.xp || 10, !!(S.hinted && S.hinted(id)), ex.type);
     track('problem_pass', { ex: id, type: ex.type, first: !!res.xp, guest: S.isGuest() });
+    if (P.lesson && S.lessonSolved(P.lesson, P.r.mod)) toast(`<b>Сабақ аяқталды!</b> ${esc(P.lesson.title)}`, 'flag', 'badge');
     celebrate(res, $('#check')); topbar();
     if (res.daily) toast(`<b>Күн есебі шешілді!</b> +${res.daily} XP`, 'star', 'badge');
     const i = list.indexOf(P.r), p = S.progress();

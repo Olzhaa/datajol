@@ -47,7 +47,7 @@ A free, Kazakh-language site for learning data analytics and data science from z
 
 | Түрі | Қозғалтқыш |
 | --- | --- |
-| SQL | [sql.js](https://github.com/sql-js/sql.js) (SQLite), нәтиже дұрыс шешіммен салыстырылады |
+| SQL | [sql.js](https://github.com/sql-js/sql.js) (SQLite) worker ішінде (`js/sql-worker.js`), 8 секунд шегі бар; нәтиже дұрыс шешіммен салыстырылады |
 | Python, pandas, scikit-learn | [Pyodide](https://pyodide.org) Web Worker ішінде; пакеттер `vendor/pyodide/` ішінен жүктеледі |
 | Excel формулалары | `js/sheet.js` — өз формула қозғалтқышы (EN және RU атаулар) |
 | Git командалары | үлгімен (regex) салыстыру |
@@ -92,7 +92,7 @@ node tests/verify-exercises.js   # BASE_URL, CHROMIUM_PATH айнымалыла�
 Бұлтсыз прогресс браузердің localStorage-інде сақталады. Аккаунт, синхрондау және көшбасшылар кестесі үшін:
 
 1. Supabase жобасының SQL Editor-ында файлдарды осы ретпен іске қосыңыз (бәрін қайта іске қосуға болады):
-   `schema.sql` → `leaderboard.sql` → `analytics.sql` → `feedback.sql` → `account.sql` (аккаунтты жою) → `admin.sql` (иесінің дашборды `#admin`) → `social.sql` (жария портфолио `#u/<id>`, оқытушы сыныптары `#teach`, `#join/<код>`) → `xp_guard.sql` (XP-ды сервер жақта тексеру) → `xp_catalog.sql` (әр тапсырманың XP-сы мен түрі; `python3 build.py` оны қайта жасайды, жаңа тапсырма қосылғанда қайта іске қосыңыз) → `assign.sql` (сынып тапсырмалары мен емтихандар `#exam/<id>`, мұғалім есебі `#asg/<id>`). Бір сыныпқа 30 оқушыға дейін; шекті #admin бетінде көбейтесіз.
+   `schema.sql` → `leaderboard.sql` → `analytics.sql` → `feedback.sql` → `account.sql` (аккаунтты жою) → `admin.sql` (иесінің дашборды `#admin`) → `social.sql` (жария портфолио `#u/<id>`, оқытушы сыныптары `#teach`, `#join/<код>`) → `xp_guard.sql` (XP-ды сервер жақта тексеру) → `xp_catalog.sql` (әр тапсырманың XP-сы мен түрі; `python3 build.py` оны қайта жасайды, жаңа тапсырма қосылғанда қайта іске қосыңыз) → `assign.sql` (сынып тапсырмалары мен емтихандар `#exam/<id>`, мұғалім есебі `#asg/<id>`) → `limits.sql` (статистика, қате есептері және пікір кестелеріне күндік жазу шегі; `analytics.sql` мен `feedback.sql`-дан кейін). Бір сыныпқа 30 оқушыға дейін; шекті #admin бетінде көбейтесіз.
    Дашбордты ашу үшін өзіңізді бір рет admin етіңіз: `insert into public.admins (user_id) select id from auth.users where email = '<сіздің email>' on conflict do nothing;` XP шегі 100 000; ескі базада оны көтеру үшін `supabase/leaderboard.sql`-ды қайта іске қосу жеткілікті. Пікірлер Table Editor → `feedback` кестесінде, оқиғалар мен браузер қателері `events` және `client_errors` кестелерінде көрінеді (пайдалы сұраулар файлдың соңында).
 2. Authentication → URL Configuration: Site URL және Redirect URLs ішіне `https://olzhaa.github.io/datajol/**` қосыңыз.
 3. `js/config.js` ішінде Supabase URL/кілтін және `cloudHosts` тізімін (бұлт қосылатын домендер) тексеріңіз.

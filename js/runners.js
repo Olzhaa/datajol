@@ -13,59 +13,75 @@ window.DJ = window.DJ || {};
   }));
 })();
 (function () {
+  // SQL runs in a worker (js/sql-worker.js); the page only compares the results.
+  const SQL_TIMEOUT = 'Сұрау 8 секундтан артық орындалды. JOIN шартын (ON) немесе рекурсивті CTE-нің тоқтау шартын тексеріңіз.';
   const sql = {
-    ready: null,
-    load() {
-      if (!this.ready) {
-        this.ready = new Promise((resolve, reject) => {
-          const s = document.createElement('script');
-          s.src = 'vendor/sql-asm.js';
-          s.onload = () => window.initSqlJs().then(resolve, reject);
-          s.onerror = () => reject(new Error('SQL қозғалтқышы жүктелмеді. Бетті жаңартып көріңіз.'));
-          document.head.appendChild(s);
-        });
-        this.ready.catch(() => { this.ready = null; });
-      }
+    worker: null, ready: null, seq: 0, pending: new Map(), sent: null, status: 'idle',
+    start() {
+      if (this.worker) return this.ready;
+      this.status = 'loading'; this.sent = new Set();
+      const w = this.worker = new Worker('js/sql-worker.js' + (window.DJ_VERSION ? '?v=' + window.DJ_VERSION : ''));
+      this.ready = new Promise((resolve, reject) => {
+        const fail = msg => { if (this.worker !== w) return; this.stop(msg); this.status = 'error'; reject(new Error(msg)); };
+        w.onmessage = (e) => {
+          const d = e.data;
+          if (d.type === 'ready') { this.status = 'ready'; resolve(); return; }
+          if (d.type === 'fatal') { fail('SQL қозғалтқышы жүктелмеді. Бетті жаңартып көріңіз.'); return; }
+          const p = this.pending.get(d.id);
+          if (p) p.on(d);
+        };
+        w.onerror = () => fail('SQL қозғалтқышы жүктелмеді. Бетті жаңартып көріңіз.');
+      });
+      this.ready.catch(() => {});
       return this.ready;
     },
-    async freshDb(datasetId) {
-      const SQL = await this.load();
-      const db = new SQL.Database();
-      const ds = DJ.datasets[datasetId || 'shop'];
+    // Terminating the worker is the only way to stop a query; the next call starts a new one.
+    stop(msg) {
+      if (this.worker) this.worker.terminate();
+      this.worker = null; this.status = 'idle';
+      const err = new Error(msg || SQL_TIMEOUT); err.timeout = !msg;
+      this.pending.forEach(p => p.fail(err)); this.pending.clear();
+    },
+    async call(op, datasetId, payload) {
+      const key = datasetId || 'shop', ds = DJ.datasets[key];
       if (ds && !ds.sql && ds.lazy) await DJ.loadData(ds.lazy);   // үлкен дерекқордың SQL-і бөлек файлда
-      if (ds && ds.sql) db.exec(ds.sql);
-      return db;
+      await this.start();
+      const id = ++this.seq, w = this.worker;
+      const first = !this.sent.has(key);
+      return new Promise((resolve, reject) => {
+        let timer;
+        const arm = ms => { clearTimeout(timer); timer = setTimeout(() => { if (this.worker === w) this.stop(); else reject(Object.assign(new Error(SQL_TIMEOUT), { timeout: true })); }, ms); };
+        this.pending.set(id, {
+          on: d => { if (d.type === 'loaded') { arm(8000); return; } clearTimeout(timer); this.pending.delete(id); if (d.crash) reject(new Error(d.crash)); else resolve(d); },
+          fail: err => { clearTimeout(timer); reject(err); }
+        });
+        arm(60000);   // building the database; the query itself gets 8 s
+        w.postMessage(Object.assign({ id, op, dataset: key, dataSql: first ? (ds && ds.sql) || '' : undefined }, payload));
+        this.sent.add(key);
+      });
     },
     async run(code, datasetId) {
-      const db = await this.freshDb(datasetId);
-      try {
-        const results = db.exec(code);
-        return { ok: true, results, last: results[results.length - 1] || null, changes: db.getRowsModified() };
-      } catch (err) {
-        return { ok: false, error: translateSqlError(String(err.message || err)) };
-      } finally { db.close(); }
+      let r;
+      try { r = await this.call('run', datasetId, { code }); }
+      catch (err) { return { ok: false, error: String(err.message || err) }; }
+      if (!r.ok) return { ok: false, error: translateSqlError(r.error) };
+      return { ok: true, results: r.results, last: last(r.results), changes: r.changes };
     },
     async check(ex, code) {
-      const userDb = await this.freshDb(ex.dataset);
-      const refDb = await this.freshDb(ex.dataset);
-      try {
-        let userRes;
-        try { userRes = userDb.exec(code); }
-        catch (err) { return { pass: false, msg: 'Сұрауда қате бар: ' + escHtml(translateSqlError(String(err.message || err))) }; }
-        const refRes = refDb.exec(ex.solution);
-        const c = ex.check || {};
-        if (c.mustInclude) {
-          const up = code.toUpperCase();
-          for (const kw of c.mustInclude) if (!up.includes(kw.toUpperCase())) return { pass: false, msg: `Бұл тапсырмада <code>${kw}</code> қолдану керек.` };
-        }
-        let mine, ref;
-        if (c.after) {
-          try { mine = last(userDb.exec(c.after)); } catch (err) { return { pass: false, msg: 'Кестенің күйін тексеру мүмкін болмады: ' + escHtml(translateSqlError(String(err.message || err))) }; }
-          ref = last(refDb.exec(c.after));
-        } else { mine = last(userRes); ref = last(refRes); }
-        const cmp = compareResults(mine, ref, c.ordered);
-        return { pass: cmp.same, msg: cmp.same ? null : cmp.msg, shown: last(userRes) };
-      } finally { userDb.close(); refDb.close(); }
+      const c = ex.check || {};
+      let r;
+      try { r = await this.call('check', ex.dataset, { code, solution: ex.solution, after: c.after || null }); }
+      catch (err) { return { pass: false, msg: escHtml(String(err.message || err)), infra: !err.timeout }; }   // infra: the engine did not load
+      if (r.userError) return { pass: false, msg: 'Сұрауда қате бар: ' + escHtml(translateSqlError(r.userError)) };
+      if (c.mustInclude) {
+        // Comments do not count: `-- JOIN` is not a JOIN. String literals are kept as written.
+        const up = code.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, m => (m[0] === "'" || m[0] === '"') ? m : ' ').toUpperCase();
+        for (const kw of c.mustInclude) if (!up.includes(kw.toUpperCase())) return { pass: false, msg: `Бұл тапсырмада <code>${escHtml(kw)}</code> қолдану керек.` };
+      }
+      if (r.afterError) return { pass: false, msg: 'Кестенің күйін тексеру мүмкін болмады: ' + escHtml(translateSqlError(r.afterError)) };
+      const mine = c.after ? last(r.mineAfter) : last(r.userRes), ref = c.after ? last(r.refAfter) : last(r.refRes);
+      const cmp = compareResults(mine, ref, c.ordered);
+      return { pass: cmp.same, msg: cmp.same ? null : cmp.msg, shown: last(r.userRes) };
     }
   };
 
@@ -122,6 +138,8 @@ window.DJ = window.DJ || {};
       this.ready.catch(() => {});
       return this.ready;
     },
+    // After a failed load: stop the half-started worker so the next start() begins again.
+    reset() { if (this.worker) this.worker.terminate(); this.worker = null; this.status = 'idle'; this.pandas = false; this.sklearn = false; },
     restart() { if (this.worker) this.worker.terminate(); this.worker = null; this.pandas = false; this.sklearn = false; this.pending.forEach(p => p.resolve({ ok: false, stdout: '', error: 'Код 8 секундтан артық орындалды. Шексіз цикл немесе тым баяу алгоритм болуы мүмкін: циклдарды және алгоритмнің күрделілігін тексеріңіз.' })); this.pending.clear(); return this.start(); },
     pandas: false, sklearn: false,
     needsPandas(code) { return /\b(pandas|numpy)\b/.test(code || ''); },
@@ -148,13 +166,16 @@ window.DJ = window.DJ || {};
     async run(code) { return this.exec(code); },
     async check(ex, code) {
       const c = ex.check || {};
-      if (c.mustInclude) for (const kw of c.mustInclude) if (!code.includes(kw)) return { pass: false, msg: `Бұл тапсырмада <code>${kw}</code> қолдану керек.` };
+      if (c.mustInclude) for (const kw of c.mustInclude) if (!code.includes(kw)) return { pass: false, msg: `Бұл тапсырмада <code>${escHtml(kw)}</code> қолдану керек.` };
       const mine = await this.exec(code, c.tests || null);
       if (mine.error) return { pass: false, msg: 'Кодта қате бар:', trace: mine.error, stdout: mine.stdout };
       if (mine.testError) {
         const lastLine = mine.testError.split('\n').filter(Boolean).pop() || '';
         const m = lastLine.match(/AssertionError:?\s*(.*)/);
-        return { pass: false, msg: m && m[1] ? m[1] : 'Тест өтпеді: ' + lastLine, stdout: mine.stdout };
+        // The message is plain text from the test (it may quote the learner's own values), so it is escaped;
+        // only <code> and <b>, which the course tests use for formatting, are kept.
+        const safe = t => escHtml(t).replace(/&lt;(\/?)(code|b)&gt;/g, '<$1$2>');
+        return { pass: false, msg: m && m[1] ? safe(m[1]) : 'Тест өтпеді: ' + safe(lastLine), stdout: mine.stdout };
       }
       if (c.stdout !== false && !c.tests) {
         const ref = await this.exec(ex.solution);

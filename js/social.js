@@ -121,7 +121,7 @@
   }
 
   // ---------- teacher classes ----------
-  const csvCell = v => /[",\n;]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  const csvCell = DJ.csvCell;
   function viewTeach() {
     $('#app').innerHTML = `<div class="diag teach"><div><div class="eyebrow">Оқытушыға</div><h1 style="margin:6px 0 0">Менің сыныптарым</h1>
       <p class="muted" style="margin:6px 0 0">Сынып құрып, кодын оқушыларға беріңіз. Олар қосылған соң, әр оқушының XP-ын, белсенділігін және курстар бойынша прогресін көресіз.</p></div>

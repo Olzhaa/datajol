@@ -42,7 +42,6 @@ self.fetch = (input, init) => {
   return realFetch(input, init);
 };
 let pandasReady = null, sklearnReady = null;
-const filesWritten = new Set();
 
 let pyReady = loadPyodide({ indexURL: base, stdLibURL }).then(py => { self.postMessage({ type: 'ready' }); return py; })
   .catch(err => { self.postMessage({ type: 'fatal', error: String(err && err.message || err) }); throw err; });
@@ -51,11 +50,9 @@ self.onmessage = async (e) => {
   const { id, code, tests, files } = e.data;
   let py;
   try { py = await pyReady; } catch (err) { self.postMessage({ id, ok: false, stdout: '', error: 'Python ортасы жүктелмеді: ' + err }); return; }
-  if (files) for (const [name, text] of Object.entries(files)) {
-    if (filesWritten.has(name)) continue;
-    py.FS.writeFile('/home/pyodide/' + name, text);
-    filesWritten.add(name);
-  }
+  // Written again before every run: the interpreter is reused, so a task that overwrote orders.csv
+  // must not break the next one.
+  if (files) for (const [name, text] of Object.entries(files)) py.FS.writeFile('/home/pyodide/' + name, text);
   if (/\b(sklearn|scipy)\b/.test(code + (tests || ''))) {   // scipy scikit-learn-мен бірге жүктеледі
     if (!sklearnReady) sklearnReady = py.loadPackage(['pandas', 'scikit-learn'], { messageCallback: () => {}, checkIntegrity: false });
     try { await sklearnReady; } catch (err) { sklearnReady = null; self.postMessage({ id, ok: false, stdout: '', error: 'scikit-learn жүктелмеді: ' + err }); return; }

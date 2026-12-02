@@ -167,7 +167,7 @@
     const warn = r => ev(r, 'blur').n + ev(r, 'paste').n + ev(r, 'copy').n + ev(r, 'fs_exit').n + (flags[r.user_id] || []).length;
     $('#rep').innerHTML = `
       <div class="card"><div class="eyebrow">Есеп</div><h1 style="margin:6px 0 4px;font-size:1.5rem">Тапсырма нәтижелері</h1>
-        <p class="note" style="margin:0">${rows.filter(r => r.started_at).length} / ${rows.length} оқушы бастады. Күдікті белгілер тек ақпарат: шешімді өзіңіз қабылдайсыз.</p>
+        <p class="note" style="margin:0">${rows.filter(r => r.started_at).length} / ${rows.length} оқушы бастады. Күдікті белгілер тек ақпарат: шешімді өзіңіз қабылдайсыз. Жауаптың дұрыстығы оқушының браузерінде тексеріледі, сондықтан маңызды емтиханда «Код» батырмасымен кодтың өзін де қараңыз.</p>
         <div class="actions" style="margin-top:10px"><button class="btn ghost sm" id="rep-csv">CSV жүктеу</button><button class="btn ghost sm" id="rep-refresh">Жаңарту</button>${'Notification' in window && Notification.permission === 'default' ? '<button class="btn ghost sm" id="rep-notify">Браузер хабарламаларын қосу</button>' : ''}</div></div>
       <div class="card live-feed"><h3 style="margin:0 0 6px">Тікелей бақылау <span class="live-dot" aria-hidden="true"></span></h3><div id="live" class="note">Күдікті әрекет болса, осы жерде бірден шығады.</div></div>
       <div class="card"><div class="tbl-wrap"><table class="tbl"><tr><th>Оқушы</th><th>Күйі</th><th>Ұпай</th><th>Уақыт</th><th>Басқа бет</th><th>Paste</th><th>Толық экраннан шығу</th><th>Ұқсас код</th><th></th></tr>
@@ -175,7 +175,7 @@
           <td>${ev(r, 'blur').n ? `${ev(r, 'blur').n} рет, ${fmtDur(ev(r, 'blur').ms)}` : '0'}</td><td>${ev(r, 'paste').n + ev(r, 'copy').n}</td><td>${ev(r, 'fs_exit').n}</td>
           <td>${(flags[r.user_id] || []).length ? (flags[r.user_id] || []).map(([n, , s]) => `${esc(n)} (${Math.round(s * 100)}%)`).join(', ') : ''}</td>
           <td>${r.started_at ? `<button class="linkbtn" data-open="${i}">Код</button> · <button class="linkbtn" data-reset="${esc(r.user_id)}">Қайта тапсыру</button>` : ''}</td></tr>
-          <tr class="code-row" id="code-${i}" hidden><td colspan="9">${(r.tasks || []).map((ex, k) => { const a = (r.answers || []).find(x => x.ex === ex); const w = locate(ex); return `<div class="code-ans"><div class="note">${k + 1}. ${esc(w ? w.lesson.title : ex)} · ${a ? (a.ok ? '<b class="ok-t">дұрыс</b>' : 'дұрыс емес') + ` · ${a.tries} әрекет` : 'жауап жоқ'}</div>${a && a.code ? `<pre>${esc(a.code)}</pre>` : ''}</div>`; }).join('')}</td></tr>`).join('')}
+          <tr class="code-row" id="code-${i}" hidden><td colspan="9">${(r.tasks || []).map((ex, k) => { const a = (r.answers || []).find(x => x.ex === ex); const w = locate(ex); return `<div class="code-ans"><div class="note">${k + 1}. ${esc(w ? w.lesson.title : ex)} · ${a ? (a.ok ? '<b class="ok-t">дұрыс</b>' : a.tries ? 'дұрыс емес' : 'тапсырылмаған (автосақталған код)') + (a.tries ? ` · ${a.tries} әрекет` : '') : 'жауап жоқ'}</div>${a && a.code ? `<pre>${esc(a.code)}</pre>` : ''}</div>`; }).join('')}</td></tr>`).join('')}
       </table></div></div>`;
     $$('[data-open]').forEach(b => b.onclick = () => { const tr = $('#code-' + b.dataset.open); tr.hidden = !tr.hidden; });
     $$('[data-reset]').forEach(b => b.onclick = async () => {
@@ -185,7 +185,7 @@
     $('#rep-refresh').onclick = () => viewReport();
     const nb = $('#rep-notify'); if (nb) nb.onclick = () => Notification.requestPermission().then(() => nb.remove());
     $('#rep-csv').onclick = () => {
-      const cell = v => /[",\n;]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+      const cell = DJ.csvCell;
       const head = ['name', 'status', 'solved', 'tasks', 'started_at', 'finished_at', 'left_page', 'left_ms', 'paste_copy', 'fullscreen_exits', 'similar_to'];
       const csv = [head].concat(rows.map(r => [r.name, status(r), score(r), (r.tasks || []).length, r.started_at || '', r.finished_at || '', ev(r, 'blur').n, ev(r, 'blur').ms, ev(r, 'paste').n + ev(r, 'copy').n, ev(r, 'fs_exit').n, (flags[r.user_id] || []).map(f => f[0]).join(' ')]))
         .map(x => x.map(cell).join(',')).join('\n');
@@ -222,6 +222,7 @@
   function cleanup() {
     if (!X) return;
     if (X.tick) clearInterval(X.tick);
+    if (X.auto) clearInterval(X.auto);
     for (const [t, ev, fn] of X.listeners) t.removeEventListener(ev, fn, true);
     document.body.classList.remove('exam-mode');
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
@@ -263,7 +264,7 @@
       try { r = ((await C().call('start_attempt', { aid })) || [])[0]; }
       catch (e) { sb.disabled = false; $('#ex-err').textContent = /closed/i.test(msgOf(e)) ? 'Тапсырма жабылған.' : /not open/i.test(msgOf(e)) ? 'Тапсырма әлі ашылмаған.' : 'Бастау мүмкін болмады.' + needSql(e); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); return; }
       if (!r || !(r.tasks || []).length) { $('#ex-err').textContent = 'Бұл тапсырмада сұрақ табылмады.'; return; }
-      if (r.finished) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); return results(aid, info); }
+      if (r.finished) { clearDraft(aid); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); return results(aid, info); }
       track('exam_start', { kind: info.kind });
       run(aid, info, r);
     };
@@ -272,8 +273,14 @@
   async function run(aid, info, r) {
     const exam = info.kind === 'exam';
     X = { aid, exam, local: !!info.local, info, tasks: r.tasks, deadline: r.deadline ? Date.parse(r.deadline) : null, offset: Date.parse(r.server_now) - Date.now(),
-      cur: 0, codes: {}, ok: {}, ex: {}, cm: null, listeners: [], away: null, clip: '', done: false };
-    for (const [id, a] of Object.entries(r.answers || {})) { X.ok[id] = !!a.ok; if (a.code) X.codes[id] = a.code; }
+      started: r.started_at, cur: 0, codes: {}, sent: {}, ok: {}, ex: {}, cm: null, listeners: [], away: null, clip: '', done: false };
+    for (const [id, a] of Object.entries(r.answers || {})) { X.ok[id] = !!a.ok; if (a.code) { X.codes[id] = a.code; X.sent[id] = a.code; } }
+    // Code typed but not yet submitted survives a reload: it is kept in this browser and, every 15 s, on the server.
+    if (!X.local) {
+      const d = readDraft(aid, r.started_at);
+      r.tasks.forEach(id => { if (typeof d[id] === 'string' && !X.ok[id]) X.codes[id] = d[id]; });
+      X.auto = setInterval(() => { saveCur(); pushDrafts(); }, 15000);
+    }
     $('#app').innerHTML = `<div class="diag">${card('<p class="muted" style="margin:0">Тапсырмалар жүктелуде…</p>')}</div>`;
     const loaded = await Promise.all(r.tasks.map(id => exercise(id).catch(() => null)));
     if (!X || X.aid !== aid) return;
@@ -343,27 +350,50 @@
         extraKeys: { 'Ctrl-Enter': runIt, 'Cmd-Enter': runIt, Tab: c => c.somethingSelected() ? c.indentSelection('add') : c.replaceSelection('    ') } });
       // Paste is refused unless it is text copied from this editor.
       X.cm.on('beforeChange', (c, ch) => { if ((ch.origin === 'paste' || ch.origin === 'drop') && ch.text.join('\n') !== X.clip) { ch.cancel(); } });
-      X.cm.on('change', () => { X.codes[id] = X.cm.getValue(); });
+      X.cm.on('change', () => { X.codes[id] = X.cm.getValue(); writeDraft(); });
       setTimeout(() => X && X.cm && X.cm.refresh(), 0);
     } else {
       host.innerHTML = '<textarea id="plain" spellcheck="false" class="plain-ed"></textarea>';
       const ta = $('#plain'); ta.value = value;
       X.cm = { getValue: () => ta.value, getSelection: () => ta.value.slice(ta.selectionStart, ta.selectionEnd), refresh() {} };
-      ta.oninput = () => { X.codes[id] = ta.value; };
+      ta.oninput = () => { X.codes[id] = ta.value; writeDraft(); };
     }
     $('#ex-run').onclick = runIt;
     $('#ex-check').onclick = () => doCheck(ex, id);
     const R = ex.type === 'sql' ? null : DJ.run[ex.type === 'python' ? 'py' : ex.type];
     if (R && R.status === 'idle') R.start().catch(() => {});
   }
-  function saveCur() { if (X && X.cm) X.codes[X.tasks[X.cur]] = X.cm.getValue(); }
+  function saveCur() { if (X && X.cm) { X.codes[X.tasks[X.cur]] = X.cm.getValue(); writeDraft(); } }
+  // Drafts: this browser (dj.exam.<id>) and the server (save_draft; a draft never counts as a try or as solved).
+  const draftKey = aid => 'dj.exam.' + aid;
+  // A draft belongs to one attempt: after the teacher resets the attempt, the old draft is ignored.
+  function readDraft(aid, started) { try { const d = JSON.parse(localStorage.getItem(draftKey(aid)) || '{}') || {}; return d.at === started && d.codes ? d.codes : {}; } catch (e) { return {}; } }
+  function writeDraft() { if (!X || X.local) return; try { localStorage.setItem(draftKey(X.aid), JSON.stringify({ at: X.started, codes: X.codes })); } catch (e) {} }
+  function clearDraft(aid) { try { localStorage.removeItem(draftKey(aid)); } catch (e) {} }
+  // Sends every task whose code changed since it was last sent. `last` (finishing): when save_draft is not
+  // installed yet, fall back to submit_answer so the teacher still gets the code.
+  async function pushDrafts(last) {
+    if (!X || X.local) return;
+    const x = X, todo = x.tasks.filter(t => { const c = x.codes[t], e = x.ex[t]; return typeof c === 'string' && !x.ok[t] && c !== x.sent[t] && c !== ((e && e.ex && e.ex.starter) || ''); });
+    for (const t of todo) {
+      const src = x.codes[t];
+      try {
+        if (x.noDraft) { if (!last) return; await C().call('submit_answer', { aid: x.aid, ex: t, passed: false, src }); }
+        else await C().call('save_draft', { aid: x.aid, ex: t, src });
+        x.sent[t] = src;
+      } catch (e) {
+        if (!x.noDraft && /function|schema cache|not find|does not exist/i.test(msgOf(e))) { x.noDraft = true; if (last) return pushDrafts(true); return; }
+        if (/time is up/i.test(msgOf(e))) return;
+      }
+    }
+  }
   const tableHtml = r => !r ? '<p class="muted" style="margin:0">Сұрау кесте қайтармады.</p>'
     : `<div style="overflow-x:auto"><table><tr>${r.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${r.values.slice(0, 100).map(row => `<tr>${row.map(v => `<td>${v === null ? '<span class="muted">NULL</span>' : esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>`;
   const busy = on => ['#ex-run', '#ex-check'].forEach(s => { const b = $(s); if (b) b.disabled = on; });
   async function runtime(ex) {
     const R = DJ.run[ex.type === 'python' ? 'py' : ex.type];
     if (R.status !== 'ready') $('#ex-out').innerHTML = '<p class="muted" style="margin:0">Орта жүктелуде…</p>';
-    await R.start();
+    try { await R.start(); } catch (e) { if (R.reset) R.reset(); throw e; }   // a failed Python load starts again next time
     return R;
   }
   async function doRun(ex) {
@@ -393,7 +423,9 @@
       if (r.shown && $('#ex-out')) $('#ex-out').innerHTML = tableHtml(r.shown);
       else if ($('#ex-out')) $('#ex-out').innerHTML = (r.stdout ? `<pre>${esc(r.stdout)}</pre>` : '') + (r.trace ? `<pre style="color:var(--bad)">${esc(r.trace)}</pre>` : '') || '<p class="muted" style="margin:0">Шығыс жоқ.</p>';
     } catch (e) { busy(false); if (v()) v().innerHTML = `<div class="verdict bad">${esc(msgOf(e))}</div>`; return; }
-    if (!X.local) try { await C().call('submit_answer', { aid: X.aid, ex: id, passed: !!r.pass, src: code }); }
+    if (!X) return;   // the time ran out (or the page was left) while the check was running
+    const x = X;
+    if (!x.local) try { await C().call('submit_answer', { aid: x.aid, ex: id, passed: !!r.pass, src: code }); x.sent[id] = code; }
     catch (e) { busy(false); if (v()) v().innerHTML = `<div class="verdict bad">${/time is up/i.test(msgOf(e)) ? 'Уақыт бітті: жауап қабылданбады.' : 'Жауап сақталмады. Интернетті тексеріп, қайта басыңыз.'}</div>`; if (/time is up/i.test(msgOf(e))) finish(true); return; }
     if (!X) return;
     X.codes[id] = code; if (r.pass) X.ok[id] = true;
@@ -424,7 +456,10 @@
         <div class="actions" style="margin-top:12px"><button class="btn" data-go="selftest">Қайта тапсыру</button><button class="btn ghost" data-go="problems">Есептер</button></div>`)}</div>`;
       return;
     }
-    try { await C().call('finish_attempt', { aid }); } catch (e) {}
+    // Code that was written but never submitted still reaches the teacher (unchecked, not counted as solved).
+    try { await pushDrafts(true); } catch (e) {}
+    try { await C().call('finish_attempt', { aid }); clearDraft(aid); } catch (e) {}
+    if (!X) return;
     track('exam_finish', { kind: info.kind, solved: X.tasks.filter(t => X.ok[t]).length });
     cleanup();
     const fs = $('#fs-back'); if (fs) fs.remove();
@@ -462,6 +497,6 @@
     const now = new Date();
     run('self', { title, kind: 'exam', local: true, minutes }, { tasks, deadline: minutes ? new Date(now.getTime() + minutes * 60000).toISOString() : null, server_now: now.toISOString() });
   }
-  return { teacherPanel, viewReport, viewExam, dashWire, startSelf, leave() { stopWatch(); if (X && !X.done) logEv('blur', 0); cleanup(); } };
+  return { teacherPanel, viewReport, viewExam, dashWire, startSelf, leave() { stopWatch(); if (X && !X.done) { logEv('blur', 0); saveCur(); pushDrafts(); } cleanup(); } };
   };
 })();

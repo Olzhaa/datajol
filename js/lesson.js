@@ -61,6 +61,8 @@
         <div class="actions"><button class="btn" data-go="lesson" data-mod="${mod.id}" data-li="${ui.route.li}">Сабаққа өту</button></div></div></div>`;
       return;
     }
+    // Every task of this lesson was already solved elsewhere (the Problems page): the lesson counts as finished.
+    if (!PR) { const nb = S.lessonSolved(lesson, mod.id); if (nb) { topbar(); nb.forEach(b => b && toast(`<b>Жаңа белгі!</b> ${esc(b.name)}`, b.icon, 'badge')); } }
     if (S.setPref && (S.progress().prefs || {}).last !== mod.id) S.setPref('last', mod.id);
     const prev = PR ? `<button class="btn ghost" data-go="lesson" data-mod="${mod.id}" data-li="${ui.route.li}">← Сабаққа</button>` : ui.route.li > 0 ? `<button class="btn ghost" data-go="lesson" data-mod="${mod.id}" data-li="${ui.route.li - 1}">← Алдыңғы</button>` : `<button class="btn ghost" data-go="module" data-mod="${mod.id}">← Модуль</button>`;
     $('#app').innerHTML = `
@@ -192,10 +194,10 @@
     } else if (ex.type === 'number') {
       const inp = $('#num-in');
       const check = () => {
-        const v = parseFloat(String(inp.value).replace(',', '.').replace(/\s|%/g, ''));
-        if (isNaN(v)) { $('#qv').innerHTML = '<div class="verdict info">Сан енгізіңіз.</div>'; return; }
+        const vals = DJ.numAnswer(inp.value);
+        if (!vals.length) { $('#qv').innerHTML = '<div class="verdict info">Сан енгізіңіз.</div>'; return; }
         if (G && gateState().res[L.ei]) return;
-        if (Math.abs(v - ex.answer) <= (ex.tol || 0.001) + 1e-9) passed(ex, id, 'number', ex.explain);
+        if (vals.some(v => Math.abs(v - ex.answer) <= (ex.tol || 0.001) + 1e-9)) passed(ex, id, 'number', ex.explain);
         else if (G) { if (!gateState().res[L.ei]) gateFail(ex, '#qv'); }
         else { L.fails[id] = (L.fails[id] || 0) + 1; markHinted(id); $('#qv').innerHTML = `<div class="verdict bad">Жауап басқа.${L.fails[id] >= 2 && ex.explain ? ' Шешу жолы: ' + ex.explain : ' Есептеуді қайта тексеріңіз.'}</div>`; }
       };
@@ -334,7 +336,7 @@
     if (DJ.run.py.status !== 'ready') $('#out').innerHTML = '<p class="muted" style="margin:0">Python ортасы жүктелуде. Бірінші рет біраз уақыт алады…</p>';
     try { await DJ.run.py.start(); return true; }
     catch (e) {
-      DJ.run.py.worker = null; DJ.run.py.status = 'idle';
+      DJ.run.py.reset();
       $('#out').innerHTML = `<div class="verdict bad">Python бұл браузерде іске қосылмады (${esc(e.message)}). Бетті жаңартып көріңіз немесе Chrome/Edge/Firefox-тың соңғы нұсқасын қолданыңыз.</div>`;
       return false;
     }
@@ -466,9 +468,11 @@
     if (ok && !p.lessons[L.lesson.id]) finishLesson();
     const box = `<div class="card gate-result ${ok ? 'pass' : 'fail'}" style="margin-top:14px"><div class="eyebrow">Емтихан нәтижесі</div><h2 style="margin:4px 0">${pct}%</h2>
       <p style="margin:0">${ok ? 'Емтихан тапсырылды. Модуль аяқталды.' : `Өту шегі ${Math.round(GATE_PASS * 100)}%. Қате кеткен сабақтарды қайталап, қайта тапсырыңыз.`}</p>
-      ${ok ? '' : '<div class="actions" style="margin-top:10px"><button class="btn" id="gate-retry">Қайта тапсыру</button></div>'}</div>`;
+      ${ok && pct === 100 ? '' : ok ? '<p class="note" style="margin:8px 0 0">Қате кеткен тапсырмалардың XP-сын алу үшін емтиханды қайта тапсыруға болады. Модуль аяқталған күйінде қалады.</p><div class="actions" style="margin-top:10px"><button class="btn ghost" id="gate-retry">Нәтижені жақсарту</button></div>'
+        : '<div class="actions" style="margin-top:10px"><button class="btn" id="gate-retry">Қайта тапсыру</button></div>'}</div>`;
+    if ($('.gate-result')) $('.gate-result').remove();
     $('#qv').insertAdjacentHTML('beforeend', box);
-    if (!ok) $('#gate-retry').onclick = () => { S.setGate(L.lesson.id, { attempt: (st.attempt || 1) + 1, res: {}, tries: {}, best: st.best }); L.ei = 0; L.hints = {}; L.fails = {}; renderTask(); };
+    if ($('#gate-retry')) $('#gate-retry').onclick = () => { S.setGate(L.lesson.id, { attempt: (st.attempt || 1) + 1, res: {}, tries: {}, best: st.best }); L.ei = 0; L.hints = {}; L.fails = {}; renderTask(); };
   }
 
   function passed(ex, id, kind, explain) {

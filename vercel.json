@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "sh tools/site.sh",
+  "outputDirectory": "_site",
+  "redirects": [{ "source": "/datajol/:path*", "destination": "/:path*", "permanent": false }],
+  "headers": [{ "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }]
+}

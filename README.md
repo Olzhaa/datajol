@@ -4,7 +4,7 @@
 
 A free, Kazakh-language site for learning data analytics and data science from zero. Every exercise is checked in the browser.
 
-Сайт: https://olzhaa.github.io/datajol/
+Сайт: https://olzhaa.github.io/datajol/ және https://tolqyn-learn.vercel.app/
 
 ## Мазмұн
 
@@ -94,7 +94,7 @@ node tests/verify-exercises.js   # BASE_URL, CHROMIUM_PATH айнымалыла�
 1. Supabase жобасының SQL Editor-ында файлдарды осы ретпен іске қосыңыз (бәрін қайта іске қосуға болады):
    `schema.sql` → `leaderboard.sql` → `analytics.sql` → `feedback.sql` → `account.sql` (аккаунтты жою) → `admin.sql` (иесінің дашборды `#admin`) → `social.sql` (жария портфолио `#u/<id>`, оқытушы сыныптары `#teach`, `#join/<код>`) → `xp_guard.sql` (XP-ды сервер жақта тексеру) → `xp_catalog.sql` (әр тапсырманың XP-сы мен түрі; `python3 build.py` оны қайта жасайды, жаңа тапсырма қосылғанда қайта іске қосыңыз) → `assign.sql` (сынып тапсырмалары мен емтихандар `#exam/<id>`, мұғалім есебі `#asg/<id>`) → `limits.sql` (статистика, қате есептері және пікір кестелеріне күндік жазу шегі; `analytics.sql` мен `feedback.sql`-дан кейін). Бір сыныпқа 30 оқушыға дейін; шекті #admin бетінде көбейтесіз.
    Дашбордты ашу үшін өзіңізді бір рет admin етіңіз: `insert into public.admins (user_id) select id from auth.users where email = '<сіздің email>' on conflict do nothing;` XP шегі 100 000; ескі базада оны көтеру үшін `supabase/leaderboard.sql`-ды қайта іске қосу жеткілікті. Пікірлер Table Editor → `feedback` кестесінде, оқиғалар мен браузер қателері `events` және `client_errors` кестелерінде көрінеді (пайдалы сұраулар файлдың соңында).
-2. Authentication → URL Configuration: Site URL және Redirect URLs ішіне `https://olzhaa.github.io/datajol/**` қосыңыз.
+2. Authentication → URL Configuration: Site URL және Redirect URLs ішіне `https://olzhaa.github.io/datajol/**` және `https://tolqyn-learn.vercel.app/**` қосыңыз.
 3. `js/config.js` ішінде Supabase URL/кілтін және `cloudHosts` тізімін (бұлт қосылатын домендер) тексеріңіз.
 
 ## Құқықтық беттер
@@ -104,5 +104,7 @@ node tests/verify-exercises.js   # BASE_URL, CHROMIUM_PATH айнымалыла�
 ## Жариялау
 
 GitHub Pages: Settings → Pages → Build and deployment → Source: **GitHub Actions** (`.github/workflows/pages.yml` әр push-та `build.py`-ды іске қосып, сайтты жариялайды). `404.html` белгісіз беттер үшін қолданылады.
+
+Vercel: main-ге әр push-та `vercel.json` мен `tools/site.sh` бойынша https://tolqyn-learn.vercel.app/ жаңарады.
 
 Google Search Console-ға сайтты қосып, `https://olzhaa.github.io/datajol/sitemap.xml` картасын жіберіңіз.
